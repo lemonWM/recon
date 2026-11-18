@@ -1,10 +1,35 @@
 # Recon — notatka dla agenta (kręgosłup)
 
-Stan na: 7 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
+Stan na: 18 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
 co stałe i przekrojowe: cel, zasady pracy, architekturę w skrócie, plan etapów, otwarte
 pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
 
-**Gdzie skończyliśmy 7.11 i od czego zacząć następną sesję:**
+**Gdzie skończyliśmy 18.11 i od czego zacząć następną sesję:**
+- **Supabase usnął mimo keepalive (wykryte 18.11, przywrócony ręcznie).** Dwie przyczyny:
+  (1) Schedule Trigger w `RECON - SUPABASE - KEEPALIVE` odpalał **co 7 dni** (8.11, 15.11),
+  nie codziennie — do przestawienia na Days / co 1 i ponownego Publish;
+  (2) **zapytanie przez pooler Postgresa nie liczy się jako aktywność** — przebieg 15.11
+  był Succeeded, a baza i tak usnęła przed 18.11. Potwierdza obawę z `agents/n8n.md`.
+- **Naprawa keepalive:** dodany węzeł HTTP Request
+  `GET https://evuwwsctamuyktvcjtgl.supabase.co/auth/v1/health` przez bramkę API Supabase,
+  credential Header Auth `apikey` = klucz publishable (`sb_publishable_…`). Test 18.11:
+  odpowiedź GoTrue `v2.198.0`. **Do potwierdzenia za kilka dni**, że przebiegi lecą
+  codziennie i baza nie usypia.
+- **`RECON - CONTRACT - EMBED` zrobione i przetestowane (18.11).** Eksport:
+  `n8n/recon-contract-embed.json`. Węzły: Manual Trigger → Postgres `select id, text from
+  contract_chunks where embedding is null order by contract_id, chunk_index;` → Aggregate
+  (`id`, `text` jako tablice) → `Voyage AI vektor API` (`POST
+  https://api.voyageai.com/v1/embeddings`, `voyage-4-lite`, `input_type: document`, jedna
+  paczka) → `AI Vector map` (Code: `data[].index` → `ids[index]`, wektor jako
+  `JSON.stringify`) → Postgres `update contract_chunks set embedding = $1::vector,
+  embedding_model = $2 where id = $3;` (parametry jako tablica w expression).
+  Wynik: 137 wektorów × 1024, 2 752 tokeny. Testy: pełna baza → przepływ staje na SQL
+  (zero wierszy, bez zapytania do Voyage); skasowany jeden embedding → uzupełnia tylko ten.
+  Odpalać po każdym `CONTRACT - READ`.
+- **Następny krok: wyszukiwanie.** Pytanie → wektor (`input_type: query`) → top-k
+  w pgvector (`<=>`) z filtrem po `contract_id` i dacie; k ustalić pomiarem (`agents/rag.md`).
+
+**Gdzie skończyliśmy 7.11:**
 - **Projekt przeniesiony na nowego Maca przez pendrive (7.11)**, dalej w `Desktop/recon`.
   Bez `node_modules` — przed lokalnym uruchomieniem `npm install` w danym podfolderze.
   **Repozytorium git założone 8.11:** prywatne `github.com/lemonWM/recon`, gałąź `main`,

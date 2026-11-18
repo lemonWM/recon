@@ -1,0 +1,194 @@
+{
+  "name": "RECON - CONTRACT - EMBED",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "a49ce556-30a5-4c11-8db5-aea0803f1125",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select id, text\nfrom contract_chunks\nwhere embedding is null\norder by contract_id, chunk_index;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        192,
+        0
+      ],
+      "id": "8eebf368-52c8-4648-8ed0-7a6191ccc3a8",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "bpRSKpHaD3ZOYR1v",
+          "name": "RECON Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "id"
+            },
+            {
+              "fieldToAggregate": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "76d79333-b0a2-4e8c-96b5-c7c368c94141",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update contract_chunks\nset embedding = $1::vector, embedding_model = $2\nwhere id = $3;",
+        "options": {
+          "queryReplacement": "={{ [$json.embedding, $json.embedding_model, $json.id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1088,
+        0
+      ],
+      "id": "dab2bb6e-7e48-4c9d-8832-08b37dfe5b74",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "bpRSKpHaD3ZOYR1v",
+          "name": "RECON Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ids = $('Aggregate').first().json.id;\nconst res = $input.first().json;\n\nreturn res.data.map(d => ({\n\tjson: {\n\t\tid: ids[d.index],\n\t\tembedding: JSON.stringify(d.embedding),\n\t\tembedding_model: res.model\n\t}\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        0
+      ],
+      "id": "aac25214-00d0-41d2-93c7-3a69ad594813",
+      "name": "AI Vector map"
+    },
+    {
+      "parameters": {
+        "method": "=POST",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input: $json.text, model: \"voyage-4-lite\", input_type: \"document\" }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        640,
+        0
+      ],
+      "id": "d2527009-9a74-4300-b704-3fddbe0f588d",
+      "name": "Voyage AI vektor API",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3Q1ly3E86Qv9X6Pj",
+          "name": "RECON Voyage"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Voyage AI vektor API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Vector map": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voyage AI vektor API": {
+      "main": [
+        [
+          {
+            "node": "AI Vector map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "bd9d49d8-ca41-424a-90e9-e9405e89c9a6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2c89b6bb54cad1273faab153d3f9ef9a36e0904998c4434199279f4c948e41ba"
+  },
+  "nodeGroups": [],
+  "id": "uusBgeNZl6sxrgUe",
+  "tags": []
+}
