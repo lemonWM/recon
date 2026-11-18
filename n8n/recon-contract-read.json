@@ -35,7 +35,7 @@
     },
     {
       "parameters": {
-        "url": "=  https://evuwwsctamuyktvcjtgl.supabase.co/storage/v1/object/contracts_files/{{ $json.file_path }}",
+        "url": "=https://evuwwsctamuyktvcjtgl.supabase.co/storage/v1/object/contracts_files/{{ $json.file_path }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "supabaseApi",
         "options": {
@@ -330,6 +330,35 @@
           "name": "RECON Supabase"
         }
       }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "uusBgeNZl6sxrgUe",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/uusBgeNZl6sxrgUe",
+          "cachedResultName": "RECON - CONTRACT - EMBED"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1952,
+        0
+      ],
+      "id": "8bba002b-df05-4a71-98de-2d86293fb2f6",
+      "name": "Call 'RECON - CONTRACT - EMBED'",
+      "executeOnce": true
     }
   ],
   "pinData": {},
@@ -421,6 +450,17 @@
           }
         ]
       ]
+    },
+    "SET CONTRACT READ": {
+      "main": [
+        [
+          {
+            "node": "Call 'RECON - CONTRACT - EMBED'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -429,7 +469,7 @@
     "binaryMode": "separate",
     "availableInMCP": false
   },
-  "versionId": "1a2df367-f35d-4f7e-aa18-779a2270601d",
+  "versionId": "6a5c8447-1e94-420d-83ec-f1e5ff3c006f",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "2c89b6bb54cad1273faab153d3f9ef9a36e0904998c4434199279f4c948e41ba"

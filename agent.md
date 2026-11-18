@@ -25,7 +25,13 @@ pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
   embedding_model = $2 where id = $3;` (parametry jako tablica w expression).
   Wynik: 137 wektorów × 1024, 2 752 tokeny. Testy: pełna baza → przepływ staje na SQL
   (zero wierszy, bez zapytania do Voyage); skasowany jeden embedding → uzupełnia tylko ten.
-  Odpalać po każdym `CONTRACT - READ`.
+  **Połączone z READ (18.11, przetestowane):** w EMBED Manual Trigger zastąpiony
+  **When Executed by Another Workflow** (Accept all data; ręczne odpalenie w edytorze
+  dalej działa), a na końcu `CONTRACT - READ` węzeł **Execute Sub-workflow** →
+  `RECON - CONTRACT - EMBED` z **Execute Once**. Test: wszystkie 4 umowy `read` →
+  `attached`, jeden przebieg READ → fragmenty i wektory uzupełnione, zero pustych.
+  Łańcuch: sync deali → READ → EMBED, bez harmonogramu. Eksporty JSON obu przepływów
+  w `n8n/` odświeżone 18.11.
 - **Następny krok: wyszukiwanie.** Pytanie → wektor (`input_type: query`) → top-k
   w pgvector (`<=>`) z filtrem po `contract_id` i dacie; k ustalić pomiarem (`agents/rag.md`).
 
