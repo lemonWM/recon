@@ -14,11 +14,13 @@ pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
   `.mcp.json` jeszcze niezacommitowany — decyzja Arta: commit czy `.gitignore`.
 - **Nowy przepływ `RECON - CONTRACT - SEARCH EMBED` (29.11), wersja prosta:** Manual
   Trigger → Edit Fields (`question`, `contract_id`) → Voyage (`input_type: query`) →
-  Postgres top-8 po `<=>` w obrębie jednej umowy, **bez filtra po dacie**. Działa
-  w n8n, eksportu JSON jeszcze nie ma w `n8n/`.
+  Postgres top-8 po `<=>` w obrębie jednej umowy, **bez filtra po dacie**. Eksport:
+  `n8n/recon-contract-search-embed.json`. Węzły: Manual Trigger → Set `INPUT contract id
+  & query` → HTTP Request (Voyage, `voyage-4-large`, `query`) → Postgres. W `<=>` nie trzeba
+  `operator(extensions.…)` — połączenie n8n widzi schemat `extensions`.
 - **`RECON - CONTRACT - EMBED` przemianowany na `RECON - CONTRACT - GENERATE EMBED`**
   (29.11). Do sprawdzenia, czy Execute Sub-workflow w `CONTRACT - READ` dalej go widzi
-  (wybór z listy = po ID, wtedy OK). Eksport w `n8n/` ma jeszcze starą nazwę i model.
+  (wybór z listy = po ID, wtedy OK). Plik eksportu przemianowany na `n8n/recon-contract-generate-embed.json`, ale treść jeszcze stara (nazwa i model lite) — do podmiany nowym eksportem.
 - **Wektory w bazie są teraz z `voyage-4-large` (29.11):** model w GENERATE EMBED
   zmieniony, kolumny `embedding` i `embedding_model` wyczyszczone i przeliczone (137/137).
   Model w SEARCH EMBED też large.
@@ -55,7 +57,7 @@ pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
   odpowiedź GoTrue `v2.198.0`. **Potwierdzone 29.11:** przebiegi lecą codziennie, baza
   nie usypia.
 - **`RECON - CONTRACT - EMBED` zrobione i przetestowane (18.11).** Eksport:
-  `n8n/recon-contract-embed.json`. Węzły: Manual Trigger → Postgres `select id, text from
+  `n8n/recon-contract-generate-embed.json` (do 29.11 `recon-contract-embed.json`). Węzły: Manual Trigger → Postgres `select id, text from
   contract_chunks where embedding is null order by contract_id, chunk_index;` → Aggregate
   (`id`, `text` jako tablice) → `Voyage AI vektor API` (`POST
   https://api.voyageai.com/v1/embeddings`, `voyage-4-lite`, `input_type: document`, jedna

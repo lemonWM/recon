@@ -1,0 +1,144 @@
+{
+  "name": "RECON - CONTRACT - SEARCH EMBED",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        0
+      ],
+      "id": "3878e287-e042-4b67-adc0-578d0e1f294a",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'voyage-4-large', input: [$json.question], input_type: 'query' } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        160,
+        0
+      ],
+      "id": "6ad0d0b2-9d54-409f-8972-d36676657855",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3Q1ly3E86Qv9X6Pj",
+          "name": "RECON Voyage"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select clause_no,\n\tvalid_from,\n\tround((1 - (embedding <=> $1::vector))::numeric, 3) as similarity,\n\tleft(text, 100) as text\nfrom contract_chunks\nwhere contract_id = $2\norder by embedding <=> $1::vector\nlimit 8;",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json.data[0].embedding), $('INPUT contract id & query').item.json.contract_id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        352,
+        0
+      ],
+      "id": "57d733a6-da89-4352-9ff6-555cd9dd80f9",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "bpRSKpHaD3ZOYR1v",
+          "name": "RECON Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fedc2fb0-8944-4c71-9e70-6750031c425f",
+              "name": "question",
+              "value": "How does the fee increase over time?",
+              "type": "string"
+            },
+            {
+              "id": "dcb8ced3-7b17-4cd9-baa8-5299b50feb11",
+              "name": "contract_id",
+              "value": "174",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "2ca77a01-8c00-4813-9ef4-48c4c5f5abf7",
+      "name": "INPUT contract id & query"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "INPUT contract id & query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INPUT contract id & query": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f93a0fb3-f1f0-4784-989d-686a8617f125",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2c89b6bb54cad1273faab153d3f9ef9a36e0904998c4434199279f4c948e41ba"
+  },
+  "nodeGroups": [],
+  "id": "166kH0XspPqSaT5Z",
+  "tags": []
+}
