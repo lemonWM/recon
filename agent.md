@@ -1,10 +1,49 @@
 # Recon — notatka dla agenta (kręgosłup)
 
-Stan na: 18 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
+Stan na: 29 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
 co stałe i przekrojowe: cel, zasady pracy, architekturę w skrócie, plan etapów, otwarte
 pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
 
-**Gdzie skończyliśmy 18.11 i od czego zacząć następną sesję:**
+**Gdzie skończyliśmy 29.11 i od czego zacząć następną sesję:**
+- **Keepalive Supabase potwierdzony (29.11):** przebiegi codzienne, baza nie usypia.
+- **Agent ma odczyt bazy w Claude Code (29.11):** serwer MCP Supabase w `.mcp.json`
+  (projekt `recon`, `read_only=true` — zapis blokuje sama baza). Art ma tylko rozszerzenie
+  VS Code, bez CLI `claude`, więc konfiguracja idzie przez plik, nie `claude mcp add`.
+  Pułapka: przez to połączenie operator pgvector trzeba pisać `operator(extensions.<=>)`.
+  ID umów: Ostrava 173, Halden 174, Kessler 175, Lumen 176, Brightwater 177.
+  `.mcp.json` jeszcze niezacommitowany — decyzja Arta: commit czy `.gitignore`.
+- **Nowy przepływ `RECON - CONTRACT - SEARCH EMBED` (29.11), wersja prosta:** Manual
+  Trigger → Edit Fields (`question`, `contract_id`) → Voyage (`input_type: query`) →
+  Postgres top-8 po `<=>` w obrębie jednej umowy, **bez filtra po dacie**. Działa
+  w n8n, eksportu JSON jeszcze nie ma w `n8n/`.
+- **`RECON - CONTRACT - EMBED` przemianowany na `RECON - CONTRACT - GENERATE EMBED`**
+  (29.11). Do sprawdzenia, czy Execute Sub-workflow w `CONTRACT - READ` dalej go widzi
+  (wybór z listy = po ID, wtedy OK). Eksport w `n8n/` ma jeszcze starą nazwę i model.
+- **Wektory w bazie są teraz z `voyage-4-large` (29.11):** model w GENERATE EMBED
+  zmieniony, kolumny `embedding` i `embedding_model` wyczyszczone i przeliczone (137/137).
+  Model w SEARCH EMBED też large.
+- **Pierwsze pomiary wyszukiwania (29.11)** — Ostrava (lite EN, lite PL, large EN),
+  Halden i Brightwater (large EN). Wyniki i wnioski w `agents/rag.md` („Wyszukiwanie —
+  pierwsze przebiegi”). Sedno: **stawka 4.1 zawsze 1., podwyżka 5.1 na dole top-8
+  (Ostrava 8., Halden 7.; tylko Brightwater w top-4), rabatu 4.3, A.2 i A.3 nigdy
+  w top-8. Lepszy model ani język nie naprawiają złego pytania.** Jeden przebieg okazał
+  się błędny (pytanie lite × fragmenty large) — wykryty po tym, że identyczna klauzula
+  musi mieć identyczny wynik; wniosek: przebieg zapisuje swoje ustawienia (`eval_runs`).
+- **Multi-query działa na Ostravie (29.11):** cztery wąskie pytania (stawka, podwyżka,
+  rabat, aneks) zamiast jednego → **3 z 6 złotych klauzul → 6 z 6** przy ~9 fragmentach.
+  Szczegóły i dosłowna treść pytań w `agents/rag.md` („Kształt wyniku i multi-query”).
+- **Od czego zacząć następną sesję:** dokończyć cztery pytania na **Haldenie (174)** —
+  zrobione tylko „fee” (4.1 i 5.1 na 1.–2.) — i całość na **Brightwater (177)**. Pytanie:
+  czy przy braku rabatu/aneksu wynik jest płaski i niski (jak „auto”), czy wyszukiwanie
+  udaje pewność. Uwaga: przed każdym przebiegiem sprawdzić `contract_id` i model w SEARCH.
+- **Dalsze kroki — do wyboru przez Arta:** (a) ~~to samo pytanie na Brightwater
+  i Haldenie~~ zrobione 29.11, problem jest ogólny; (b) ~~inne sformułowanie~~ multi-query
+  zrobione ręcznie na Ostravie — zostaje wbudować je w przepływ; dawniej: inne sformułowanie
+  pytania (stawka + zmiany w czasie) albo kilka pytań naraz; (c) większe k; (d) lista
+  „złotych klauzul” (klauzule, które wyszukiwanie musi przynieść dla danej umowy i daty),
+  żeby liczyć wynik zamiast oceniać na oko. Lista robocza w `agents/rag.md`.
+
+**Gdzie skończyliśmy 18.11:**
 - **Supabase usnął mimo keepalive (wykryte 18.11, przywrócony ręcznie).** Dwie przyczyny:
   (1) Schedule Trigger w `RECON - SUPABASE - KEEPALIVE` odpalał **co 7 dni** (8.11, 15.11),
   nie codziennie — do przestawienia na Days / co 1 i ponownego Publish;
@@ -13,8 +52,8 @@ pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
 - **Naprawa keepalive:** dodany węzeł HTTP Request
   `GET https://evuwwsctamuyktvcjtgl.supabase.co/auth/v1/health` przez bramkę API Supabase,
   credential Header Auth `apikey` = klucz publishable (`sb_publishable_…`). Test 18.11:
-  odpowiedź GoTrue `v2.198.0`. **Do potwierdzenia za kilka dni**, że przebiegi lecą
-  codziennie i baza nie usypia.
+  odpowiedź GoTrue `v2.198.0`. **Potwierdzone 29.11:** przebiegi lecą codziennie, baza
+  nie usypia.
 - **`RECON - CONTRACT - EMBED` zrobione i przetestowane (18.11).** Eksport:
   `n8n/recon-contract-embed.json`. Węzły: Manual Trigger → Postgres `select id, text from
   contract_chunks where embedding is null order by contract_id, chunk_index;` → Aggregate
@@ -170,6 +209,13 @@ na starcie danego etapu.
 - **Nie wysyłać gotowych paczek, zipów ani scaffoldu.** Jeden plik / jedna komenda na raz.
   Przy dłuższych zmianach podawać cały plik do podmiany i zawsze mówić, do którego pliku
   należy zmiana.
+- **Dygresje i szukanie sensu są częścią projektu.** [USTALONE 29.11] Pytania „jak to
+  działa pod spodem”, „dlaczego tak”, skojarzenia z filozofią czy językiem to nauka, nie
+  zbaczanie z tematu. Odpowiadać na nie w pełni i **nie popędzać** do kolejnego kroku
+  (żadnego „puszczamy dalej?” na końcu każdej odpowiedzi). Art sam mówi, kiedy wracamy
+  do budowy.
+- **Jeden krok na raz.** [USTALONE 29.11] Przy budowie w n8n jeden węzeł na wiadomość:
+  co robi, po co, ustawienia, jak sprawdzić. Następny dopiero po odpowiedzi Arta.
 - Decyzje architektoniczne podejmujemy razem, na starcie danego etapu, nie z góry.
 - Język pracy: polski.
 - Komentarze w kodzie w języku angielski.
@@ -504,6 +550,18 @@ bez niej nie byłoby czego wpisać ani w post, ani w CV.
 ---
 
 ## 14. HISTORIA DECYZJI
+
+- **29.11.2026** — porównanie modeli robione przez **nadpisanie** kolumn `embedding`
+  i `embedding_model` (opcja 1), nie drugą kolumną ani osobną tabelą `chunk_embeddings`.
+  Decyzja Arta: nie pogłębiamy warstwy danych, chcemy przetestować lepszy model.
+  Koszt: wektory lite nie leżą już w bazie (przeliczenie darmowe — 200 mln darmowych
+  tokenów na każdy model Voyage 4, całe umowy to ~2,75 tys.). Do powrotu do tabeli,
+  gdyby porównań modeli miało być wiele (law-2, lokalny model).
+- **29.11.2026** — pierwsze wyszukiwanie celowo **bez listy złotych klauzul** i bez
+  filtra daty: Art chciał najpierw zobaczyć surowe zachowanie wektorów, a listę dopiero
+  jako odpowiedź na widziany problem.
+- **29.11.2026** — tryb pracy: dygresje i szukanie sensu są częścią projektu; jeden krok
+  (jeden węzeł) na wiadomość (sekcja 1).
 
 - **8.11.2026** — Voyage bez karty na start; karta dopiero, gdy limity zaczną przeszkadzać
   przy pomiarach. Fragmenty wysyłane paczkami (wiele tekstów w jednym `input`), nie po

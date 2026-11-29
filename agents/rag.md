@@ -373,3 +373,152 @@ spis i sam prosi o fragmenty) — do ewentualnego porównania na końcu.
 **Uruchomienie lokalnie:** `node src/server.js`, test:
 `curl -s -X POST --data-binary @plik.pdf http://localhost:3000/chunk`.
 Na serwerze: `http://recon-contract-reader:3000/chunk`, tylko z wnętrza sieci `shared`.
+
+## Wyszukiwanie — pierwsze przebiegi [29.11]
+
+Przepływ `RECON - CONTRACT - SEARCH EMBED`: pytanie → Voyage (`input_type: query`) →
+top-8 po `<=>` w obrębie jednej umowy. **Bez filtra po dacie**, bez złotych klauzul —
+celowo, żeby zobaczyć surowe zachowanie (decyzja Arta, historia w `agent.md`).
+
+Zapytanie w węźle Postgres:
+
+```sql
+select clause_no, valid_from,
+	round((1 - (embedding <=> $1::vector))::numeric, 3) as similarity,
+	left(text, 100) as text
+from contract_chunks
+where contract_id = $2
+order by embedding <=> $1::vector
+limit 8;
+```
+
+Parametry: `{{ [ JSON.stringify($json.data[0].embedding), $('Edit Fields').item.json.contract_id ] }}`.
+
+### Ostrava (173)
+
+| Miejsce | lite↔lite, EN¹ | lite↔lite, PL² | large↔large, EN¹ |
+|---|---|---|---|
+| 1 | 4.1 (0,665) | 4.1 (0,570) | 4.1 (0,543) |
+| 2 | A.1 (0,578) | A.1 (0,485) | A.1 (0,506) |
+| 3 | 6.1 (0,526) | 1.2 (0,394) | 6.1 (0,408) |
+| 4 | 1.2 (0,474) | 6.1 (0,394) | 1.2 (0,352) |
+| 5 | **5.1** (0,405) | 7.2 (0,351) | 7.2 (0,310) |
+| 6 | 12.2 (0,381) | **5.1** (0,344) | 12.2 (0,296) |
+| 7 | 7.2 (0,370) | 12.2 (0,333) | 6.2 (0,296) |
+| 8 | 6.2 (0,366) | 7.1 (0,308) | **5.1** (0,289) |
+
+¹ „How much should the customer pay per month?” ² „ile trzeba płacić miesięcznie?”
+Wektory lite zostały w bazie nadpisane przez large — ta tabela to jedyny zapis wyników lite.
+
+**Błędny przebieg (do nauki):** pierwszy „large” na Ostravie był mieszanką — fragmenty
+large, pytanie jeszcze lite (model w SEARCH niezmieniony). Wyszło wiarygodnie (5.1 na 6.,
+6.1 = 0,501), ale źle. Wykryte, bo **identyczny tekst klauzuli w różnych umowach musi dać
+identyczny wynik** (6.1 = 0,408 w Haldenie i Brightwater, a w „Ostravie” 0,501).
+Wniosek: każdy przebieg zapisuje swoje ustawienia (model pytania, model fragmentów, treść
+pytania, k) — pod to jest tabela `eval_runs`.
+
+### Halden (174) i Brightwater (177), large↔large, EN¹
+
+| Miejsce | Halden | Brightwater |
+|---|---|---|
+| 1 | 4.1 (0,534) | 4.1 (0,539) |
+| 2 | 6.1 (0,408) | 6.1 (0,408) |
+| 3 | 1.2 (0,352) | 1.2 (0,352) |
+| 4 | 7.2 (0,305) | **5.1 „fixed”** (0,322) |
+| 5 | 12.2 (0,296) | 7.2 (0,315) |
+| 6 | 6.2 (0,296) | 12.2 (0,296) |
+| 7 | **5.1** (0,294) | 6.2 (0,296) |
+| 8 | 8.1 (0,278) | 8.1 (0,278) |
+
+Halden: 4.3 (rabat) poza top-8. Brightwater: obie złote klauzule w top-4 (na styk,
+wabik 0,007 niżej). Identyczne klauzule → identyczne wyniki co do tysięcznej (model
+deterministyczny); 4.1 różniące się tylko kwotą — 0,534 vs 0,539 (liczby prawie
+niewidoczne dla embeddingów, zgodnie z testem z 8.11).
+
+### Wnioski
+
+1. **We wszystkich trzech umowach stawka 4.1 na 1. miejscu; podwyżka 5.1 na dole**
+   (Ostrava 8., Halden 7. przy large). U Haldena miejsca 5–7 to 0,296 / 0,296 / 0,294 —
+   rzut monetą. Przy k=4–5 Claude nie zobaczy 5.1 → przepuszczone `missed_increase`
+   (Halden 5 z 6 błędów, Ostrava 4). Brightwater lepiej, bo jego 5.1 mówi wprost o fee.
+2. **4.3 (rabat), A.2 (od kiedy aneks), A.3 (reszta w mocy) nigdy w top-8.** Brak 4.3 →
+   fałszywe alarmy na legalnie rabatowanych fakturach (Halden I–III.2025, Ostrava
+   X–XI.2024). Halden V.2025 (`expired_discount`) zostanie wykryty, ale przypadkiem
+   i z błędnym uzasadnieniem („niedopłata”) — ewaluacja powinna sprawdzać też cytowaną
+   klauzulę, nie tylko „czy znalazł”. A.1 bez A.2 i bez daty → ryzyko fałszywego alarmu
+   na fakturach sprzed 1.07.2025.
+3. **Słowa z pytania ciągną szum:** „per month” → 6.1 („monthly”), 1.2 („calendar month”).
+   Embedding częściowo reaguje na powierzchnię słów.
+4. **Polski obniża wszystkie wyniki o ~0,1, kolejność na górze zostaje;** cierpią słabsze
+   klauzule (wabik 7.2 przeskoczył 5.1). Dla skanu bez znaczenia (pytanie układamy sami po
+   angielsku), dla pola „Ask AI” w panelu — kandydat na query rewriting.
+5. **Large nie pomógł — na Ostravie 5.1 spadła z 5. (lite) na 8.** Lepszy model nie naprawia
+   złego pytania: pytamy „ile się płaci”, a potrzebujemy „ile i jak to się zmienia
+   w czasie”. Zastrzeżenie: jedno pytanie — rzetelne porównanie modeli wymaga złotych
+   klauzul i kilku sformułowań.
+6. Bezwzględne podobieństwa pytanie↔klauzula (0,3–0,67) są niższe niż klauzula↔klauzula
+   (do 0,9) — inny rodzaj tekstu. Liczy się ranking, nie wartość.
+
+### Złote klauzule — lista robocza (niezatwierdzona)
+
+Klauzule, które wyszukiwanie musi przynieść, żeby dało się policzyć poprawną stawkę:
+
+| Przypadek | Klauzule |
+|---|---|
+| Halden | 4.1, 4.3, 5.1 |
+| Brightwater | 4.1, 5.1 („fee is fixed”) |
+| Ostrava przed 1.07.2025 | 4.1, 4.3, 5.1 |
+| Ostrava od 1.07.2025 | A.1, 5.1, A.3 (A.2 — do decyzji) |
+| Lumen | 4.1, 5.1 |
+| Kessler | wynik pusty |
+
+Wabiki do obserwacji: 7.2 (overage), 4.2 (VAT), 12.2, 13.2, 6.1/6.2. Uwaga: przy stałym
+pytaniu różnych przypadków wyszukiwania jest tylko ~6 (umowa × stan filtra daty), więc
+pomiar samego wyszukiwania wymaga kilku sformułowań pytania; główną liczbą zostaje wynik
+end-to-end na 83 fakturach. Do decyzji: generator wylicza `expected-retrieval.json` czy
+ręczny plik.
+
+### Kształt wyniku i multi-query [29.11, large↔large, Ostrava 173]
+
+Pytania kontrolne na Ostravie pokazały trzy „odciski palca” rankingu:
+
+| Pytanie | 1. | 8. | Kształt |
+|---|---|---|---|
+| „How much should the customer pay per month?” | 0,543 | 0,289 | wyraźny szczyt (konkretne, jest w umowie) |
+| „czy trzeba płacić?” | 0,291 | 0,222 | płasko (mgliste — wszystko trochę pasuje) |
+| „czy trzeba płacić podatku?” | 4.2 VAT 0,326 | 0,141 | ostry szczyt, odstęp 0,15 od 2. miejsca |
+| „co to jest auto?” | 1.1 „fleet tracking” 0,133 | −0,004 | wszystko przy zerze (nie ma w umowie) |
+
+- **Wyszukiwanie zawsze coś oddaje** (`limit 8` = 8 najbliższych, nie 8 pasujących) — samo
+  nigdy nie powie „nie wiem”; to musi zrobić Claude albo próg.
+- Large przy pytaniu spoza umowy daje wyniki ~0 (lite 8.11 dawał 0,6–0,7 dla niezwiązanych
+  słów, ale wtedy bez `query`/`document`). **Pomysł do pomiaru (pkt 5, sekcja 9):** próg albo
+  raczej **odstęp 1. miejsca od reszty** jako pierwsza linia „nie wiem”. Sama wysokość nie
+  wystarcza: mgliste pytanie daje 0,29 i losową mieszankę.
+- „auto” złapało oba znaczenia: samochód (1.1 fleet tracking, 7.1 units) i auto- (3.2 „renews
+  automatically”). Polski „podatek” ↔ „value added tax” bez wspólnego słowa.
+
+**Multi-query: cztery wąskie pytania zamiast jednego** (treść dosłownie):
+
+1. `What is the monthly subscription fee?`
+2. `How does the fee increase over time?`
+3. `Is there a discount?`
+4. `When does the amendment take effect?`
+
+| Pytanie | Ostrava 1. / 2. / 3. | Halden 1. / 2. / 3. |
+|---|---|---|
+| fee | 4.1 (0,518) / A.1 (0,483) / 5.1 (0,338) | 4.1 (0,517) / 5.1 (0,340) / 7.1 (0,330) |
+| increase | 5.1 (0,541) / A.2 (0,437) / 7.2 | — |
+| discount | 4.3 (0,414) / A.2 (0,212) / 4.2 | — |
+| amendment | INTRO (0,455) / A.2 (0,347) / A.3 (0,236) | — |
+
+**Ostrava: jedno pytanie top-8 → 3 z 6 złotych; cztery pytania top-3 (bez powtórzeń,
+9 fragmentów) → 6 z 6.** W zestawie są też dwa wabiki (7.2, 4.2) — dobrze, sprawdzą Claude'a.
+4.3 i A.3 pojawiły się pierwszy raz we wszystkich przebiegach.
+
+Zastrzeżenia: (1) pytania napisane ze znajomością umów — test ogólności: te same cztery na
+Haldenie i Brightwater (bez rabatu i aneksu → pytania 3/4 powinny dać płasko i nisko);
+(2) limit Voyage 3/min nie przeszkadza — pytania są stałe dla wszystkich umów i faktur,
+wektory liczy się raz (jedną paczką) i używa wielokrotnie; (3) **nawet znak zapytania zmienia
+wektor** — ten sam „discount” wpisany dwa razy dał 0,388 i 0,414; pytania w pomiarach
+zapisywać dosłownie.
