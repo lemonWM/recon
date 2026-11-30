@@ -522,3 +522,72 @@ Haldenie i Brightwater (bez rabatu i aneksu → pytania 3/4 powinny dać płasko
 wektory liczy się raz (jedną paczką) i używa wielokrotnie; (3) **nawet znak zapytania zmienia
 wektor** — ten sam „discount” wpisany dwa razy dał 0,388 i 0,414; pytania w pomiarach
 zapisywać dosłownie.
+
+### Multi-query na trzech umowach [30.11, large↔large]
+
+Te same cztery pytania (dosłownie jak wyżej) na Haldenie i Brightwater.
+
+| Pytanie | Ostrava (173) | Halden (174) | Brightwater (177) |
+|---|---|---|---|
+| fee | 4.1 0,518 · A.1 · 5.1 | 4.1 0,517 · 5.1 0,340 | 4.1 0,512 · 5.1 0,401 |
+| increase | **5.1 0,541**, odstęp 0,10 | **5.1 0,545**, odstęp 0,29 | **5.1 „fixed” 0,335**, odstęp 0,09 |
+| discount | **4.3 0,414** | **4.3 0,407**, odstęp 0,20 | pusto: 4.2 0,208, odstęp 0,01 |
+| amendment | **INTRO 0,455** · A.2 · A.3 | pusto: 3.1 0,241, odstęp 0,03 | pusto: 3.1 0,236, odstęp 0,01 |
+
+**Złote klauzule, top-3 z każdego pytania: Ostrava 6/6, Halden 3/3, Brightwater 2/2 —
+razem 11/11** (jedno pytanie „How much should the customer pay per month?” top-8: 7/11).
+
+Wnioski:
+1. **Cztery pytania działają poza Ostravą** — zastrzeżenie „dopasowane pod jedną umowę”
+   w dużej mierze zdjęte (nadal: pytania pisane ze znajomością szablonu).
+2. **Odcisk palca pustego przypadku:** 1. miejsce na poziomie tła (0,21–0,24), odstęp od 2.
+   0,01–0,03. Prawdziwa odpowiedź: odstęp 0,10–0,29. Wyszukiwanie nic nie udaje.
+3. **Przy braku odpowiedzi 1. miejsce dostaje najlepszy z tła, bez zmiany wyniku** — 4.2 VAT
+   = 0,208 przy „discount” zarówno w Haldenie (2. pod rabatem), jak i w Brightwater (1.).
+   Samo 1. miejsce nic nie znaczy; znaczy odstęp.
+4. **Odpowiedź przecząca leży pośrodku:** „fee is fixed” 0,335 / odstęp 0,09, między „tak”
+   (0,545) a pustym (0,241). Embedding łapie temat, słabo kierunek (przeczenie). **Próg
+   albo odcinanie po odstępie jest ryzykowne** — wyrzuciłoby właśnie tę klauzulę, a od niej
+   zależą 3 błędy `increase_without_basis` Brightwater. Do pomiaru, nie do wdrożenia na oko.
+5. Powierzchnia słów dalej działa: przy „amendment take effect” Halden dał 5.1 („anniversary
+   of the Effective Date”) na 2. miejscu, Brightwater (5.1 bez „Effective”) — wcale.
+
+### Przepływ `RECON - CONTRACT - SEARCH EMBED MULTI QUERY` [30.11]
+
+Eksport: `n8n/recon-contract-search-embed-multi-query.json`. Kopia `SEARCH EMBED`
+(prosta wersja z jednym pytaniem zostaje — do porównań i pod „Ask the contract”).
+
+```
+Manual Trigger
+→ INPUT contract id & query   questions (Array, 4 pytania dosłownie), contract_id, invoice_date (String RRRR-MM-DD)
+→ POST VOYAGE QUESTIONS       jedno wywołanie, input: $json.questions (paczka), voyage-4-large, query
+→ SPLIT vectors per question  Code: 4 wektory → 4 elementy (question_no, question, contract_id, invoice_date, embedding)
+→ VECTOR SEARCH top 3 per q.  Postgres wykonywany raz na element; where contract_id = $2 and valid_from <= $4::date; limit 3
+→ MERGE RESULTS               Code: grupowanie po clause_no, best_similarity, question_nos, sort malejąco
+```
+
+Pułapki z budowy:
+- `input: [$json.questions]` → lista w liście, Voyage: „not a valid string”. Tablica idzie bez nawiasów.
+- Po wstawieniu SPLIT stare parametry Postgresa (`$json.data[0].embedding`) dawały `undefined`
+  i błąd „Query Parameters must be a string … or an array”.
+- `$3::int` w `select` — bez rzutowania Postgres nie zna typu parametru.
+- Filtr daty w `where`, **przed** `order by … limit` — inaczej pytanie mogłoby zostać z zerem wyników.
+- To samo pytanie w paczce vs osobno: różnice ±0,002 (numeryka paczki), kolejność bez zmian.
+  W pomiarach liczyć zawsze tak samo.
+- Węzeł n8n **Merge** służy do łączenia gałęzi — tu niepotrzebny; dedupe robi Code („MERGE RESULTS”).
+
+Wyniki (large, 4 pytania × top-3, po dedupe):
+
+| Umowa, data | Klauzul | Złote |
+|---|---|---|
+| Brightwater (177), bez filtra | 8 | 4.1, 5.1 — 2/2 (1. i 2. miejsce) |
+| Ostrava (173), bez filtra | 9 | 6/6 (+ INTRO, wabiki 7.2, 4.2) — jak w pomiarze ręcznym |
+| Ostrava, `invoice_date` 2025-03-01 | 8 | 4.1, 4.3, 5.1 — 3/3; A.1–A.3, INTRO odfiltrowane |
+| Ostrava, `invoice_date` 2025-08-01 | 9 | 6/6; aneks wraca |
+
+Dla dat po aneksie Claude dostaje jednocześnie 4.1 (3 200) i A.1 („Section 4.1 is replaced…
+3 900”) — rozstrzygnięcie po stronie Claude'a (wariant A). Wariant B (`valid_to` na 4.1)
+— poprawka do pomiaru przed/po.
+
+Do zmiany przed krokiem z Claude'em: `left(text, 100)` → pełny `text`; `contract_id` w INPUT
+na Number, gdy wejście przyjdzie z faktury.

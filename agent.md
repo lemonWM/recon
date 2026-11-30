@@ -1,6 +1,6 @@
 # Recon — notatka dla agenta (kręgosłup)
 
-Stan na: 29 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
+Stan na: 30 listopada 2026. **Ten plik jest punktem startowym każdej sesji.** Trzyma to,
 co stałe i przekrojowe: cel, zasady pracy, architekturę w skrócie, plan etapów, otwarte
 pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
 
@@ -34,10 +34,22 @@ pytania i historię decyzji. Szczegóły obszarowe leżą w `agents/`.
 - **Multi-query działa na Ostravie (29.11):** cztery wąskie pytania (stawka, podwyżka,
   rabat, aneks) zamiast jednego → **3 z 6 złotych klauzul → 6 z 6** przy ~9 fragmentach.
   Szczegóły i dosłowna treść pytań w `agents/rag.md` („Kształt wyniku i multi-query”).
-- **Od czego zacząć następną sesję:** dokończyć cztery pytania na **Haldenie (174)** —
-  zrobione tylko „fee” (4.1 i 5.1 na 1.–2.) — i całość na **Brightwater (177)**. Pytanie:
-  czy przy braku rabatu/aneksu wynik jest płaski i niski (jak „auto”), czy wyszukiwanie
-  udaje pewność. Uwaga: przed każdym przebiegiem sprawdzić `contract_id` i model w SEARCH.
+- **Multi-query na trzech umowach zrobione (30.11): złote klauzule 11/11** (jedno pytanie:
+  7/11). Puste przypadki (rabat/aneks, których umowa nie ma) dają płaski wynik na poziomie
+  tła — wyszukiwanie nic nie udaje. „Fee is fixed” (Brightwater) wychodzi pośrodku — próg
+  byłby ryzykowny. Szczegóły w `agents/rag.md` („Multi-query na trzech umowach”).
+- **Punkt 2 zrobiony (30.11):** przepływ `RECON - CONTRACT - SEARCH EMBED MULTI QUERY`
+  (eksport `n8n/recon-contract-search-embed-multi-query.json`): 4 pytania jednym wywołaniem
+  Voyage → top-3 na pytanie z filtrem `valid_from <= invoice_date` → lista unikalnych klauzul.
+  Ostrava: marzec 2025 → aneks odfiltrowany, złote 3/3; sierpień 2025 → aneks wraca, 6/6.
+  Budowa, pułapki i wyniki w `agents/rag.md`.
+- **Następny krok (punkt 3): pierwszy pełny RAG na jednej fakturze.** Faktura (z tabeli
+  `invoices`) daje `contract_id` i datę → klauzule z MULTI QUERY (pełny tekst, nie
+  `left(text, 100)`) → Claude ocenia z cytatem. Start: faktura z kluczem odpowiedzi, np.
+  Ostrava INV-2025-11 (3 900 zamiast 4 095). Przed startem decyzja: Claude **ocenia** (A)
+  czy **wyciąga warunki, a kod liczy** (B) — opis w rozmowie 30.11, kierunek sekcji 2a
+  („deterministyczne porównanie”) przemawia za B. Też: konwencja znaku różnicy (makieta
+  panelu: niedopłata −200; `expected-findings`: niedopłata +135).
 - **Dalsze kroki — do wyboru przez Arta:** (a) ~~to samo pytanie na Brightwater
   i Haldenie~~ zrobione 29.11, problem jest ogólny; (b) ~~inne sformułowanie~~ multi-query
   zrobione ręcznie na Ostravie — zostaje wbudować je w przepływ; dawniej: inne sformułowanie

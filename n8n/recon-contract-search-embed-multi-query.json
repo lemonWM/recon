@@ -1,0 +1,198 @@
+{
+  "name": "RECON - CONTRACT - SEARCH EMBED MULTI QUERY",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        0
+      ],
+      "id": "323bc6cb-845e-4061-98cb-2eeb6ed80eda",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b92a557b-9b47-4bea-8b59-e5160cf32d07",
+              "name": "questions",
+              "value": "[\"What is the monthly subscription fee?\", \"How does the fee increase over time?\", \"Is there a discount?\", \"When does the amendment take effect?\"]",
+              "type": "array"
+            },
+            {
+              "id": "dcb8ced3-7b17-4cd9-baa8-5299b50feb11",
+              "name": "contract_id",
+              "value": "173",
+              "type": "string"
+            },
+            {
+              "id": "a73b971b-5dba-4feb-9d07-9757fa9588b1",
+              "name": "invoice_date",
+              "value": "2025-08-01",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "43da064c-89a8-44c1-95e8-0b4838a529bc",
+      "name": "INPUT contract id & query"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select $3::int as question_no,\n\tclause_no,\n\tvalid_from,\n\tround((1 - (embedding <=> $1::vector))::numeric, 3) as similarity,\n\tleft(text, 100) as text\nfrom contract_chunks\nwhere contract_id = $2\n\tand valid_from <= $4::date\norder by embedding <=> $1::vector\nlimit 3;",
+        "options": {
+          "queryReplacement": "={{ [ $json.embedding, $json.contract_id, $json.question_no, $json.invoice_date ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        576,
+        0
+      ],
+      "id": "ab2d1918-5147-4cc9-9933-016d9652e9cc",
+      "name": "VECTOR SEARCH top 3 per question",
+      "credentials": {
+        "postgres": {
+          "id": "bpRSKpHaD3ZOYR1v",
+          "name": "RECON Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Voyage response with 4 vectors → 4 items, one per question\nconst input = $('INPUT contract id & query').first().json;\nconst res = $input.first().json;\n\nreturn res.data.map(d => ({\n\tjson: {\n\t\tquestion_no: d.index + 1,\n\t\tquestion: input.questions[d.index],\n\t\tcontract_id: input.contract_id,\n\t\tinvoice_date: input.invoice_date,\n\t\tembedding: JSON.stringify(d.embedding)\n\t}\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        0
+      ],
+      "id": "7e8d551f-dd82-4bfd-a313-de01f0eea082",
+      "name": "SPLIT vectors per question"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'voyage-4-large', input: $json.questions, input_type: 'query' } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        160,
+        0
+      ],
+      "id": "6b639422-d227-4d86-86b5-5f3c392ccb3f",
+      "name": "POST VOYAGE QUESTIONS",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3Q1ly3E86Qv9X6Pj",
+          "name": "RECON Voyage"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge results of all questions: one row per clause,\n// keep the best similarity and remember which questions found it\nconst byClause = {};\n\nfor (const item of $input.all()) {\n\tconst r = item.json;\n\tconst sim = Number(r.similarity);\n\n\tif (!byClause[r.clause_no]) {\n\t\tbyClause[r.clause_no] = { ...r, similarity: sim, question_nos: [r.question_no] };\n\t} else {\n\t\tconst c = byClause[r.clause_no];\n\t\tc.question_nos.push(r.question_no);\n\t\tif (sim > c.similarity) c.similarity = sim;\n\t}\n}\n\nreturn Object.values(byClause)\n\t.sort((a, b) => b.similarity - a.similarity)\n\t.map(c => ({\n\t\tjson: {\n\t\t\tclause_no: c.clause_no,\n\t\t\tvalid_from: c.valid_from,\n\t\t\tbest_similarity: c.similarity,\n\t\t\tquestion_nos: c.question_nos,\n\t\t\ttext: c.text\n\t\t}\n\t}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        0
+      ],
+      "id": "f670ce7d-7704-4cb9-9131-495b2ee0eeab",
+      "name": "MERGE RESULTS"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "INPUT contract id & query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INPUT contract id & query": {
+      "main": [
+        [
+          {
+            "node": "POST VOYAGE QUESTIONS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SPLIT vectors per question": {
+      "main": [
+        [
+          {
+            "node": "VECTOR SEARCH top 3 per question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST VOYAGE QUESTIONS": {
+      "main": [
+        [
+          {
+            "node": "SPLIT vectors per question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VECTOR SEARCH top 3 per question": {
+      "main": [
+        [
+          {
+            "node": "MERGE RESULTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "72ba1096-4cc8-4852-8193-ab5bd34f3ae7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2c89b6bb54cad1273faab153d3f9ef9a36e0904998c4434199279f4c948e41ba"
+  },
+  "nodeGroups": [],
+  "id": "yCW8SOjJliyA6yfx",
+  "tags": []
+}
